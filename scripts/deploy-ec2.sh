@@ -22,8 +22,14 @@ run_root() {
 
 if ! command -v docker >/dev/null 2>&1 || ! run_root docker compose version >/dev/null 2>&1; then
   . /etc/os-release
-  if [[ "${ID:-}" != "ubuntu" || "${VERSION_ID:-}" != "22.04" ]]; then
-    echo "Automatic Docker installation supports Ubuntu 22.04; found ${PRETTY_NAME:-unknown}." >&2
+  if [[ "${ID:-}" != "ubuntu" ]]; then
+    echo "Automatic Docker installation requires Ubuntu; found ${PRETTY_NAME:-unknown}." >&2
+    exit 1
+  fi
+
+  codename="${UBUNTU_CODENAME:-${VERSION_CODENAME:-}}"
+  if [[ -z "$codename" ]]; then
+    echo "Could not determine the Ubuntu release codename from /etc/os-release." >&2
     exit 1
   fi
 
@@ -33,7 +39,6 @@ if ! command -v docker >/dev/null 2>&1 || ! run_root docker compose version >/de
   run_root curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
   run_root chmod a+r /etc/apt/keyrings/docker.asc
 
-  codename="${UBUNTU_CODENAME:-$VERSION_CODENAME}"
   architecture="$(dpkg --print-architecture)"
   printf 'deb [arch=%s signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu %s stable\n' \
     "$architecture" "$codename" |
