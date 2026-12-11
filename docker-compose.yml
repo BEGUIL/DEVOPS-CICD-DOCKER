@@ -1,0 +1,201 @@
+services:
+  ui:
+    image: beguilzone/e-commerce-ui:latest
+    container_name: s12-retail-store-ui
+    restart: unless-stopped
+    depends_on:
+      catalog:
+        condition: service_started
+      carts:
+        condition: service_started
+      orders:
+        condition: service_started
+      checkout:
+        condition: service_started
+      assets:
+        condition: service_started
+    ports:
+      - "8888:8080"
+    environment:
+      JAVA_OPTS: "-XX:MaxRAMPercentage=75.0 -Djava.security.egd=file:/dev/urandom"
+      SERVER_TOMCAT_ACCESSLOG_ENABLED: "true"
+      ENDPOINTS_CATALOG: http://catalog:8080
+      ENDPOINTS_CARTS: http://carts:8080
+      ENDPOINTS_ORDERS: http://orders:8080
+      ENDPOINTS_CHECKOUT: http://checkout:8080
+      ENDPOINTS_ASSETS: http://assets:8080
+    networks:
+      - retail-store
+
+  catalog:
+    image: beguilzone/e-commerce-catalog:latest
+    container_name: s12-retail-store-catalog
+    restart: unless-stopped
+    depends_on:
+      catalog-db:
+        condition: service_healthy
+    environment:
+      GIN_MODE: release
+      DB_ENDPOINT: catalog-db:3306
+      DB_NAME: sampledb
+      DB_USER: catalog_user
+      DB_PASSWORD: ${MYSQL_PASSWORD}
+      DB_MIGRATE: "true"
+    networks:
+      - retail-store
+
+
+  carts:
+    image: beguilzone/e-commerce-carts:latest
+    container_name: s12-retail-store-carts
+    restart: unless-stopped
+    depends_on:
+      carts-db:
+        condition: service_started
+    environment:
+      JAVA_OPTS: "-XX:MaxRAMPercentage=75.0 -Djava.security.egd=file:/dev/urandom"
+      SERVER_TOMCAT_ACCESSLOG_ENABLED: "true"
+      SPRING_PROFILES_ACTIVE: dynamodb
+      CARTS_DYNAMODB_ENDPOINT: http://carts-db:8000
+      CARTS_DYNAMODB_CREATETABLE: "true"
+      AWS_ACCESS_KEY_ID: key
+      AWS_SECRET_ACCESS_KEY: dummy
+    networks:
+      - retail-store
+
+  orders:
+    image: beguilzone/e-commerce-orders:latest
+    container_name: s12-retail-store-orders
+    restart: unless-stopped
+    depends_on:
+      orders-db:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    environment:
+      JAVA_OPTS: "-XX:MaxRAMPercentage=75.0 -Djava.security.egd=file:/dev/urandom"
+      SERVER_TOMCAT_ACCESSLOG_ENABLED: "true"
+      SPRING_PROFILES_ACTIVE: mysql,rabbitmq
+      SPRING_DATASOURCE_WRITER_URL: jdbc:mariadb://orders-db:3306/orders
+      SPRING_DATASOURCE_WRITER_USERNAME: orders_user
+      SPRING_DATASOURCE_WRITER_PASSWORD: ${MYSQL_PASSWORD}
+      SPRING_DATASOURCE_READER_URL: jdbc:mariadb://orders-db:3306/orders
+      SPRING_DATASOURCE_READER_USERNAME: orders_user
+      SPRING_DATASOURCE_READER_PASSWORD: ${MYSQL_PASSWORD}
+      SPRING_RABBITMQ_HOST: rabbitmq
+    networks:
+      - retail-store
+
+  checkout:
+    image: beguilzone/e-commerce-checkout:latest
+    container_name: s12-retail-store-checkout
+    restart: unless-stopped
+    depends_on:
+      checkout-redis:
+        condition: service_healthy
+      orders:
+        condition: service_started
+    environment:
+      REDIS_URL: redis://checkout-redis:6379
+      ENDPOINTS_ORDERS: http://orders:8080
+    networks:
+      - retail-store
+
+  assets:
+    image: beguilzone/e-commerce-assets:latest
+    container_name: s12-retail-store-assets
+    restart: unless-stopped
+    environment:
+      PORT: "8080"
+    networks:
+      - retail-store
+
+  catalog-db:
+    image: mariadb:10.9
+    container_name: s12-retail-store-catalog-db
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_PASSWORD}
+      MYSQL_DATABASE: sampledb
+      MYSQL_USER: catalog_user
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD}
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p${MYSQL_PASSWORD}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    volumes:
+      - catalog-db-data:/var/lib/mysql
+    networks:
+      - retail-store
+
+  orders-db:
+    image: mariadb:10.9
+    container_name: s12-retail-store-orders-db
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_PASSWORD}
+      MYSQL_DATABASE: orders
+      MYSQL_USER: orders_user
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD}
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p${MYSQL_PASSWORD}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    volumes:
+      - orders-db-data:/var/lib/mysql
+    networks:
+      - retail-store
+
+  carts-db:
+    image: amazon/dynamodb-local:1.20.0
+    container_name: s12-retail-store-carts-db
+    restart: unless-stopped
+    command: "-jar DynamoDBLocal.jar -sharedDb -inMemory"
+    networks:
+      - retail-store
+
+  checkout-redis:
+    image: redis:6-alpine
+    container_name: s12-retail-store-checkout-redis
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    volumes:
+      - checkout-redis-data:/data
+    networks:
+      - retail-store
+
+  rabbitmq:
+    image: rabbitmq:3-management
+    container_name: s12-retail-store-rabbitmq
+    restart: unless-stopped
+    ports:
+      - "5672:5672"
+      - "1600:15672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    networks:
+      - retail-store
+
+networks:
+  retail-store:
+    driver: bridge
+
+volumes:
+  catalog-db-data:
+  orders-db-data:
+  checkout-redis-data:
+  rabbitmq-data:

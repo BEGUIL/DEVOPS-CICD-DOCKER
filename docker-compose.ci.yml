@@ -1,0 +1,38 @@
+services:
+  ui:
+    build:
+      context: ./src/ui
+      dockerfile: ../../images/java17/Dockerfile
+      args:
+        JAR_PATH: target/ui-0.0.1-SNAPSHOT.jar
+
+  catalog:
+    build:
+      context: ./src/catalog
+      dockerfile: ../../images/go/Dockerfile
+      args:
+        MAIN_PATH: main.go
+
+  carts:
+    build:
+      context: ./src/cart
+      dockerfile: ../../images/java17/Dockerfile
+      args:
+        JAR_PATH: target/carts-0.0.1-SNAPSHOT.jar
+
+  orders:
+    build:
+      context: ./src/orders
+      dockerfile: ../../images/java17/Dockerfile
+      args:
+        JAR_PATH: target/orders-0.0.1-SNAPSHOT.jar
+
+  checkout:
+    build:
+      context: ./src/checkout
+      dockerfile: ../../images/nodejs/Dockerfile
+
+  assets:
+    build:
+      context: ./src/assets
+      dockerfile: Dockerfile
